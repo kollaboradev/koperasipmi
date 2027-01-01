@@ -2,7 +2,10 @@
 @section('isi')
 @php($u = auth()->user())
 <x-judul h="Setoran simpanan dan tabungan"/>
-<x-tab :kini="$tab" :isi="[...($u->boleh('simpanan.tambah') ? ['massal' => 'Setoran massal'] : []), 'riwayat' => 'Riwayat dan pembatalan ('.$jumlah.')']"/>
+<x-tab :kini="$tab" :isi="[
+    ...($u->boleh('simpanan.tambah') ? ['massal' => ['Setoran massal', 'Catat setoran banyak anggota sekaligus', 'dompet']] : []),
+    'riwayat' => ['Riwayat dan pembatalan ('.$jumlah.')', 'Lihat atau batalkan transaksi simpanan', 'jam'],
+]"/>
 @foreach ($masalah as $m)<p class="awas mb-4">Selisih buku besar dan kartu anggota: {{ $m }}</p>@endforeach
 @if ($tab === 'massal')
 <div class="kotak">

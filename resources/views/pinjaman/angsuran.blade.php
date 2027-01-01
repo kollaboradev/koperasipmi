@@ -3,7 +3,11 @@
 @php($u = auth()->user())
 @php($bayar = $u->boleh('pinjaman.tambah') || $u->boleh('pinjaman.ubah'))
 <x-judul h="Angsuran pinjaman"/>
-<x-tab :kini="$tab" :isi="['satuan' => 'Satuan ('.$jalan->count().')', 'massal' => 'Potong gaji massal', 'riwayat' => 'Riwayat ('.$banyak.')']"/>
+<x-tab :kini="$tab" :isi="[
+    'satuan' => ['Satuan ('.$jalan->count().')', 'Bayar angsuran per pinjaman', 'orang'],
+    'massal' => ['Potong gaji massal', 'Bayar angsuran banyak anggota sekaligus', 'kas'],
+    'riwayat' => ['Riwayat ('.$banyak.')', 'Pembayaran pinjaman yang sudah dicatat', 'jam'],
+]"/>
 <div class="kotak">
 @if ($tab === 'satuan')
     <div class="saring"><label class="lebar">Cari<input type="search" data-saring="#jalan" placeholder="Cari nama atau nomor pinjaman"></label></div>

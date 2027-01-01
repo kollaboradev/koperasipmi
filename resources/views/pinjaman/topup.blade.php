@@ -2,7 +2,12 @@
 @section('isi')
 @php($u = auth()->user())
 <x-judul h="Top up pinjaman"/>
-<x-tab :kini="$tab" :isi="['baru' => 'Pengajuan baru', 'daftar' => 'Daftar dan persetujuan'.($menunggu ? ' ('.$menunggu.')' : ''), 'riwayat' => 'Riwayat ('.$selesai.')', 'pelunasan' => 'Pelunasan dipercepat']"/>
+<x-tab :kini="$tab" :isi="[
+    'baru' => ['Pengajuan baru', 'Isi formulir top up untuk pinjaman berjalan', 'tambah'],
+    'daftar' => ['Daftar dan persetujuan'.($menunggu ? ' ('.$menunggu.')' : ''), 'Pengajuan yang menunggu diperiksa atau diputuskan', 'cek'],
+    'riwayat' => ['Riwayat ('.$selesai.')', 'Top up yang sudah disetujui dan dicairkan', 'jam'],
+    'pelunasan' => ['Pelunasan dipercepat', 'Lunasi pinjaman sebelum jatuh tempo', 'kas'],
+]"/>
 @if ($tab === 'baru')
     @if ($formulir)<x-borang :isi="$formulir"/>@else<p class="kabar">Peran akun Anda tidak punya izin membuat pengajuan top up.</p>@endif
 @elseif ($tab === 'pelunasan')
