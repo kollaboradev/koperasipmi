@@ -72,6 +72,8 @@ Route::middleware('auth')->group(function () use ($jendela) {
         Route::get('hitung/penabung', [KeluarController::class, 'hitungPenabung'])->middleware('izin:keanggotaan_keluar.lihat');
         $jendela('keanggotaan/keluar/{keluar}/putuskan', KeluarController::class, 'putuskan', 'keanggotaan_keluar.setujui');
         $jendela('keanggotaan/keluar/{keluar}/selesaikan', KeluarController::class, 'selesaikan', 'keanggotaan_keluar.ubah|keanggotaan_keluar.setujui', 'pratinjau');
+        Route::get('keanggotaan/keluar/{keluar}/rekening', [KeluarController::class, 'formRekening'])->middleware('izin:keanggotaan_keluar.ubah');
+        Route::post('keanggotaan/keluar/{keluar}/rekening', [KeluarController::class, 'rekeningSimpan'])->middleware('izin:keanggotaan_keluar.ubah');
         $jendela('keanggotaan/keluar/{keluar}/batal', KeluarController::class, 'batal', 'keanggotaan_keluar.batalkan|keanggotaan_keluar.setujui');
         Route::get('keanggotaan/keluar/{keluar}/rincian', [KeluarController::class, 'rincian'])->middleware('izin:keanggotaan_keluar.lihat');
 

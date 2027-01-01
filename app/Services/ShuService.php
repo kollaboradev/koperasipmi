@@ -57,36 +57,26 @@ class ShuService
         ];
     }
 
-    /** Hanya anggota berjenis Aktif pada tanggal batas; perubahan jenis sesudahnya tidak mengubah tahun yang lalu. */
+    /**
+     * Hanya anggota berjenis Aktif pada tanggal batas; perubahan jenis sesudahnya tidak mengubah tahun yang lalu.
+     * Anggota yang keluar di tahun itu tetap ikut. Modalnya adalah simpanan sesaat sebelum dikembalikan. Yang SHU-nya
+     * sudah dibayar saat keluar menurut aturan lama (shu_menunggu = 0) tidak ikut lagi, supaya tidak terbayar dua kali.
+     */
     private function peserta(string $awal, string $sampai): array
     {
         $jenisDulu = RiwayatJenis::where('tanggal', '>', $sampai)->orderByDesc('tanggal')->orderByDesc('id')->pluck('jenis_lama', 'anggota_id');
         $modal = DB::table('transaksi_simpanan as t')->join('jenis_simpanan as j', 'j.id', '=', 't.jenis_simpanan_id')->where('j.kategori', 'ekuitas')
-            ->where('t.tanggal', '<=', $sampai)->groupBy('t.anggota_id')->selectRaw("t.anggota_id, SUM(IF(t.arah = 'masuk', t.nominal, -t.nominal)) as n")->pluck('n', 'anggota_id');
+            ->where('t.tanggal', '<=', $sampai)->where('t.sumber', '<>', 'anggota_keluar')->groupBy('t.anggota_id')->selectRaw("t.anggota_id, SUM(IF(t.arah = 'masuk', t.nominal, -t.nominal)) as n")->pluck('n', 'anggota_id');
         $jasa = DB::query()->fromSub(
             DB::table('pembayaran_pinjaman')->select('anggota_id', 'jasa')->whereBetween('tanggal', [$awal, $sampai])
                 ->unionAll(DB::table('pembayaran_talangan')->select('anggota_id', 'jasa')->whereBetween('tanggal', [$awal, $sampai])), 'x')
             ->groupBy('anggota_id')->selectRaw('anggota_id, SUM(jasa) as n')->pluck('n', 'anggota_id');
 
         return Anggota::where('status', '<>', 'Calon')->where('tanggal_masuk', '<=', $sampai)
-            ->where(fn ($q) => $q->whereNull('tanggal_keluar')->orWhere('tanggal_keluar', '>', $sampai))->orderBy('id')->get(['id', 'jenis'])
+            ->where(fn ($q) => $q->whereNull('tanggal_keluar')->orWhere('tanggal_keluar', '>', $sampai)
+                ->orWhereIn('id', AnggotaKeluar::where(['status' => 'Selesai', 'shu_menunggu' => true])->whereBetween('tanggal_keluar', [$awal, $sampai])->select('anggota_id')))->orderBy('id')->get(['id', 'jenis'])
             ->filter(fn ($a) => ($jenisDulu[$a->id] ?? $a->jenis) === 'Aktif')
             ->map(fn ($a) => ['anggota_id' => $a->id, 'modal' => max(0, (int) ($modal[$a->id] ?? 0)), 'jasa' => max(0, (int) ($jasa[$a->id] ?? 0))])->values()->all();
-    }
-
-    /** Perkiraan hak SHU anggota yang keluar di tengah tahun. Nol bila SHU tahun itu belum bisa dibagi. */
-    public function untukKeluar(Anggota $a, string $tanggal): int
-    {
-        if ($a->jenis === 'Penabung') {
-            return 0;
-        }
-        try {
-            $r = $this->hitung((int) substr($tanggal, 0, 4), $tanggal)['rincian'];
-        } catch (Ditolak) {
-            return 0;
-        }
-
-        return max(0, collect($r)->firstWhere('anggota_id', $a->id)['nominal'] ?? 0);
     }
 
     /** @param array<string,float> $p */

@@ -37,6 +37,8 @@ class AlurTest extends TestCase
         $this->budi = $this->anggota('Budi');
     }
 
+    private const REK = ['bank' => 'BRI', 'nomor' => '1234 5678 90'];
+
     private function saldo(string $kode = '1102'): int
     {
         return app(Buku::class)->saldo($kode);
@@ -257,12 +259,12 @@ class AlurTest extends TestCase
         $this->setor($this->budi, 'pokok', 100_000, '2026-01-05');
         $u = User::create(['name' => 'Budi', 'email' => 'budi@uji.test', 'password' => 'x', 'peran_id' => 'anggota', 'anggota_id' => $this->budi->id, 'aktif' => true]);
         $p = $this->pinjam($this->budi, 1_200_000, 12, '2026-03-01');
-        $this->ditolak('/sesudah tanggal keluar/', fn () => $k->ajukan($this->budi->id, '2026-02-01', 'Pindah'));
-        $x = $k->ajukan($this->budi->id, '2026-12-31', 'Pindah tugas');
+        $this->ditolak('/sesudah tanggal keluar/', fn () => $k->ajukan($this->budi->id, '2026-02-01', 'Pindah', rekening: self::REK));
+        $x = $k->ajukan($this->budi->id, '2026-12-31', 'Pindah tugas', rekening: self::REK);
         $this->ditolak('/proses keluar/', fn () => $this->setor($this->budi, 'hari_raya', 50_000, '2026-12-31'));
         $k->batalkan($x->id, 'Berubah pikiran');
         $this->angsur($p, 1);
-        $x = $k->ajukan($this->budi->id, '2026-12-31', 'Pindah tugas');
+        $x = $k->ajukan($this->budi->id, '2026-12-31', 'Pindah tugas', rekening: self::REK);
         $this->assertSame(1_100_000 + 12_000 * 6, $x->kewajiban);
         $this->assertSame($x->hak - $x->kewajiban, $x->bersih);
         $this->ditolak('/belum disetujui/', fn () => $k->selesaikan($x->id, '2026-12-31', '1102'));
@@ -289,9 +291,9 @@ class AlurTest extends TestCase
         }
         $this->setor($lina, 'hari_raya', 400_000, '2026-01-05');
         $this->angsur($this->pinjam($this->budi, 12_000_000, 12, '2026-02-01'), 10);
-        $x = $k->ajukan($lina->id, '2026-12-31', 'Mutasi');
-        // SHU 1.200.000 x 80% x 50% x separuh modal.
-        $this->assertSame([240_000, 740_000], [$x->shu, $x->bersih]);
+        $this->ditolak('/nomor rekening/', fn () => $k->ajukan($lina->id, '2026-12-31', 'Mutasi'));
+        $x = $k->ajukan($lina->id, '2026-12-31', 'Mutasi', rekening: self::REK);
+        $this->assertSame([0, 500_000, '1234567890', 'Lina'], [$x->shu, $x->bersih, $x->rek_nomor, $x->rek_nama]);
         $this->sebagai('ketua');
         $k->putuskan($x->id, true);
         // Koreksi langsung di database sesudah persetujuan.
@@ -301,18 +303,92 @@ class AlurTest extends TestCase
         $t->jurnal->update(['total' => 300_000]);
         $this->sebagai('bendahara');
         $this->assertFalse($k->selesaikan($x->id, '2026-12-31', '1102'));
-        $this->assertSame(['Diajukan', 640_000], array_values($x->fresh()->only('status', 'bersih')));
+        $this->assertSame(['Diajukan', 400_000], array_values($x->fresh()->only('status', 'bersih')));
         $this->sebagai('ketua');
         $k->putuskan($x->id, true);
-        // Pendapatan baru mengubah perkiraan SHU, tetapi nilai yang sudah disetujui tetap dipakai.
-        $this->sebagai('super_admin');
-        app(KasService::class)->catat('penerimaan', '2026-12-31', '1102', '4102', 500_000, 'Bunga');
         $sebelum = $this->saldo();
         $this->assertTrue($k->selesaikan($x->id, '2026-12-31', '1102'));
-        $this->assertSame(640_000, $sebelum - $this->saldo());
+        $this->assertSame(400_000, $sebelum - $this->saldo());
         $this->bukuCocok();
-        $this->assertSame(240_000, app(ShuService::class)->hitung(2026)['ringkas']['shu_keluar']);
-        $this->assertNotContains($lina->id, array_column(app(ShuService::class)->hitung(2026)['rincian'], 'anggota_id'));
+        // Yang SHU-nya sudah dibayar saat keluar menurut aturan lama tidak mendapat bagian lagi.
+        $x->fresh()->update(['shu_menunggu' => false, 'shu' => 240_000]);
+        $h = app(ShuService::class)->hitung(2026);
+        $this->assertSame(240_000, $h['ringkas']['shu_keluar']);
+        $this->assertNotContains($lina->id, array_column($h['rincian'], 'anggota_id'));
+    }
+
+    public function test_shu_anggota_keluar_dibayar_setelah_rat(): void
+    {
+        $k = app(KeluarService::class);
+        $s = app(ShuService::class);
+        $lina = $this->anggota('Lina');
+        $dewi = $this->anggota('Dewi', 'Penabung');
+        foreach ([$this->budi, $lina] as $a) {
+            $this->setor($a, 'pokok', 100_000, '2026-01-05');
+        }
+        $this->setor($dewi, 'hari_raya', 50_000, '2026-01-05');
+        $this->angsur($this->pinjam($this->budi, 12_000_000, 12, '2026-02-01'), 5);
+        $this->angsur($this->pinjam($lina, 12_000_000, 12, '2026-02-01'), 5);
+        $keluar = function (Anggota $a, array $rek) use ($k): AnggotaKeluar {
+            $this->sebagai('petugas');
+            $x = $k->ajukan($a->id, '2026-07-15', 'Mutasi', rekening: $rek);
+            $this->sebagai('ketua');
+            $k->putuskan($x->id, true);
+            $this->sebagai('bendahara');
+            $this->assertTrue($k->selesaikan($x->id, '2026-07-15', '1102', true));
+
+            return $x->fresh();
+        };
+        $x = $keluar($lina, self::REK);
+        $d = $keluar($dewi, []);
+        $this->assertSame(['SHU 2026 menunggu RAT', null], [$x->statusShu(), $d->statusShu()]);
+        $this->assertSame([$x->id], AnggotaKeluar::shuBelumDibayar()->pluck('id')->all());
+        $k->ubahRekening($x->id, ['bank' => 'BNI', 'nomor' => '99887766']);
+        $this->bukuCocok();
+
+        $s->simpanDraf(2026);
+        $r = ShuTahunan::find(2026)->rincian->keyBy('anggota_id');
+        $this->assertEqualsCanonicalizing([$this->budi->id, $lina->id], $r->keys()->all());
+        // Modal Lina memakai simpanan sebelum dikembalikan; jasanya 5 angsuran ditambah 2 kali jasa pelunasan.
+        $this->assertSame([100_000, 840_000], [$r[$lina->id]->modal, $r[$lina->id]->jasa]);
+        $this->assertSame([100_000, 600_000], [$r[$this->budi->id]->modal, $r[$this->budi->id]->jasa]);
+        // 1.440.000 x 80%: separuh menurut modal (sama besar), separuh menurut jasa (7 banding 5).
+        $this->assertSame([624_000, 528_000], [$r[$lina->id]->nominal, $r[$this->budi->id]->nominal]);
+        $this->travelTo('2027-02-10 09:00:00');
+        $this->sebagai('super_admin');
+        $s->sahkan(2026, '2027-02-10', 'RAT');
+        $this->assertSame('SHU 2026 Rp624.000 siap dibayar', $x->statusShu());
+        $this->sebagai('bendahara');
+        $this->ditolak('/Keluar/', fn () => $s->bayar(2026, [$r[$lina->id]->id], 'tabungan', '2027-02-10', $this->jenis('hari_raya')));
+        $sebelum = $this->saldo();
+        $s->bayar(2026, [$r[$lina->id]->id], 'transfer', '2027-02-10');
+        $this->assertSame(624_000, $sebelum - $this->saldo());
+        $this->assertSame(0, AnggotaKeluar::shuBelumDibayar()->count());
+        $this->ditolak('/tidak bisa diubah/', fn () => $k->ubahRekening($x->id, self::REK));
+        // Tahun berikutnya ia tidak ikut lagi.
+        $this->p->angsur([$this->budi->pinjaman()->sole()->id => 6], '2027-02-10', '1102');
+        $this->assertSame([$this->budi->id], array_column($s->hitung(2027)['rincian'], 'anggota_id'));
+        $this->bukuCocok();
+    }
+
+    public function test_penyelesaian_keluar_di_tahun_berikutnya(): void
+    {
+        $k = app(KeluarService::class);
+        $s = app(ShuService::class);
+        $lina = $this->anggota('Lina');
+        foreach ([$this->budi, $lina] as $a) {
+            $this->setor($a, 'pokok', 100_000, '2026-01-05');
+        }
+        $this->angsur($this->pinjam($this->budi, 12_000_000, 12, '2026-02-01'), 10);
+        $x = $k->ajukan($lina->id, '2026-12-20', 'Mutasi', rekening: self::REK);
+        $this->sebagai('ketua');
+        $k->putuskan($x->id, true);
+        $this->travelTo('2027-01-05 09:00:00');
+        $this->sebagai('bendahara');
+        $k->selesaikan($x->id, '2027-01-05', '1102');
+        $r = collect($s->hitung(2026)['rincian'])->keyBy('anggota_id');
+        $this->assertSame([100_000, 240_000], [$r[$lina->id]['modal'], $r[$lina->id]['nominal']]);
+        $this->bukuCocok();
     }
 
     public function test_aturan_mengikuti_pengaturan(): void

@@ -171,6 +171,14 @@ class HalamanTest extends TestCase
         $this->postJson("/keanggotaan/keluar/{$k->id}/putuskan", ['putusan' => 'setuju'])->assertOk();
         $this->actingAs($this->orang('pengawas'))->postJson("/keanggotaan/keluar/{$k->id}/batal", ['alasan' => 'Coba-coba'])->assertForbidden();
         $this->actingAs($this->orang('bendahara'))->postJson("/keanggotaan/keluar/{$k->id}/selesaikan", ['tanggal' => '2026-12-31', 'akun' => '1102'])->assertOk();
+        // Penabung tidak mendapat SHU, jadi tidak punya rekening yang perlu dicatat.
+        $this->postJson("/keanggotaan/keluar/{$k->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => '555666777'])->assertStatus(422);
+        $w = AnggotaKeluar::shuBelumDibayar()->sole();
+        $this->get("/keanggotaan/keluar/{$w->id}/rekening")->assertOk()->assertSee('0000111122223333');
+        $this->postJson("/keanggotaan/keluar/{$w->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => 'abc'])->assertStatus(422);
+        $this->postJson("/keanggotaan/keluar/{$w->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => '555-666-777'])->assertOk();
+        $this->get('/keanggotaan/keluar?status=shu')->assertOk()->assertSee($w->nomor)->assertSee('SHU 2026 menunggu RAT');
+        $this->get("/keanggotaan/keluar/{$w->id}/rincian")->assertOk()->assertSee('555666777')->assertSee('Dibayar setelah RAT');
         $this->postJson("/pinjaman/{$p->id}/cairkan", ['tanggal' => '2026-12-31', 'akun' => '1102'])->assertOk();
         $this->assertSame(['Keluar', 'Berjalan'], [$k->anggota->fresh()->status, $p->fresh()->status]);
         $this->bukuCocok();
@@ -192,7 +200,7 @@ class HalamanTest extends TestCase
         $this->actingAs($this->orang('ketua'))->postJson('/shu/pengesahan/2026/sahkan', ['tanggal' => '2026-12-31', 'catatan' => 'RAT'])->assertJsonPath('message', null)->assertOk();
         $id = \App\Models\ShuRincian::where('tahun', 2026)->where('nominal', '>', 0)->pluck('id')->all();
         $this->actingAs($this->orang('bendahara'))->postJson('/shu/pembayaran/2026', ['pilih' => $id, 'metode' => 'transfer', 'tanggal' => '2026-12-31'])->assertJsonPath('message', null)->assertOk();
-        $this->get('/shu/pembayaran?tahun=2026')->assertOk();
+        $this->get('/shu/pembayaran?tahun=2026')->assertOk()->assertSee('0000111122223333');
         $this->assertSame('Dibayar', \App\Models\ShuTahunan::find(2026)->status);
         $this->bukuCocok();
     }

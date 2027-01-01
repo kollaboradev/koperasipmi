@@ -248,7 +248,7 @@ class ContohService
         });
         $this->pada(7, 28, function ($t) use ($jadi) {
             $jadi('petugas');
-            $k = $this->keluar->ajukan($this->id('windi')[0], $t, 'Pindah kerja ke Semarang');
+            $k = $this->keluar->ajukan($this->id('windi')[0], $t, 'Pindah kerja ke Semarang', rekening: ['bank' => 'BRI', 'nomor' => '0000111122223333']);
             $jadi('ketua');
             $this->keluar->putuskan($k->id, true);
             $jadi('bendahara');
