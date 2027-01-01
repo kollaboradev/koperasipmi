@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Anggota;
+use App\Models\AnggotaKeluar;
 use App\Models\ShuTahunan;
 use App\Models\User;
 use App\Services\Aturan;
@@ -118,7 +119,9 @@ class ShuController extends Controller
         $siap = ShuTahunan::whereIn('status', ['Disahkan', 'Dibayar'])->withCount(['rincian as jumlah' => fn ($q) => $q->where('nominal', '>', 0), 'rincian as dibayar' => fn ($q) => $q->whereNotNull('tanggal_bayar')])->orderByDesc('tahun')->get();
         $s = $siap->firstWhere('tahun', $r->integer('tahun')) ?? $siap->first();
 
-        return view('shu.pembayaran', ['siap' => $siap, 's' => $s, 'rincian' => $s ? $s->rincian()->with('anggota')->where('nominal', '>', 0)->get()->sortBy('anggota.nama')->values() : collect()]);
+        $rekening = AnggotaKeluar::with('anggota')->where('status', 'Selesai')->whereNotNull('rek_nomor')->orderBy('id')->get()->mapWithKeys(fn ($k) => [$k->anggota_id => $k->rekening()]);
+
+        return view('shu.pembayaran', ['siap' => $siap, 's' => $s, 'rekening' => $rekening, 'rincian' => $s ? $s->rincian()->with('anggota')->where('nominal', '>', 0)->get()->sortBy('anggota.nama')->values() : collect()]);
     }
 
     public function bayar(Request $r, int $tahun)

@@ -19,10 +19,9 @@ use App\Http\Controllers\TalanganController;
 use Illuminate\Support\Facades\Route;
 
 /** Satu alamat untuk satu tindakan: GET membuka jendela isian, POST menjalankannya. Keduanya memakai izin yang sama. Tanda "|" berarti salah satu izin cukup. */
-$jendela = function (string $alamat, string $controller, string $aksi, string $izin, string $lain = ''): void {
-    $jaga = array_filter(["izin:$izin", $lain]);
-    Route::get($alamat, [$controller, 'form'.ucfirst($aksi)])->middleware($jaga);
-    Route::post($alamat, [$controller, $aksi])->middleware($jaga);
+$jendela = function (string $alamat, string $controller, string $aksi, string $izin): void {
+    Route::get($alamat, [$controller, 'form'.ucfirst($aksi)])->middleware("izin:$izin");
+    Route::post($alamat, [$controller, $aksi])->middleware("izin:$izin");
 };
 
 Route::middleware('guest')->group(function () {
@@ -67,17 +66,19 @@ Route::middleware('auth')->group(function () use ($jendela) {
         $jendela('keanggotaan/pendaftaran/{anggota}/putuskan', AnggotaController::class, 'setujui', 'keanggotaan_pendaftaran.setujui');
         Route::get('keanggotaan/keluar', [KeluarController::class, 'index'])->middleware('izin:keanggotaan_keluar.lihat');
         Route::post('keanggotaan/keluar/ajukan', [KeluarController::class, 'ajukan'])->middleware('izin:keanggotaan_keluar.tambah');
-        Route::post('keanggotaan/keluar/penabung', [KeluarController::class, 'penabung'])->middleware(['izin:keanggotaan_keluar.tambah', 'pratinjau']);
+        Route::post('keanggotaan/keluar/penabung', [KeluarController::class, 'penabung'])->middleware('izin:keanggotaan_keluar.tambah');
         Route::get('hitung/keluar', [KeluarController::class, 'hitung'])->middleware('izin:keanggotaan_keluar.lihat');
         Route::get('hitung/penabung', [KeluarController::class, 'hitungPenabung'])->middleware('izin:keanggotaan_keluar.lihat');
         $jendela('keanggotaan/keluar/{keluar}/putuskan', KeluarController::class, 'putuskan', 'keanggotaan_keluar.setujui');
-        $jendela('keanggotaan/keluar/{keluar}/selesaikan', KeluarController::class, 'selesaikan', 'keanggotaan_keluar.ubah|keanggotaan_keluar.setujui', 'pratinjau');
+        $jendela('keanggotaan/keluar/{keluar}/selesaikan', KeluarController::class, 'selesaikan', 'keanggotaan_keluar.ubah|keanggotaan_keluar.setujui');
+        Route::get('keanggotaan/keluar/{keluar}/rekening', [KeluarController::class, 'formRekening'])->middleware('izin:keanggotaan_keluar.ubah');
+        Route::post('keanggotaan/keluar/{keluar}/rekening', [KeluarController::class, 'rekeningSimpan'])->middleware('izin:keanggotaan_keluar.ubah');
         $jendela('keanggotaan/keluar/{keluar}/batal', KeluarController::class, 'batal', 'keanggotaan_keluar.batalkan|keanggotaan_keluar.setujui');
         Route::get('keanggotaan/keluar/{keluar}/rincian', [KeluarController::class, 'rincian'])->middleware('izin:keanggotaan_keluar.lihat');
 
         // Simpanan
         Route::get('simpanan/setoran', [SimpananController::class, 'setoran'])->middleware('izin:simpanan.lihat');
-        Route::post('simpanan/setoran', [SimpananController::class, 'setor'])->middleware(['izin:simpanan.tambah', 'pratinjau']);
+        Route::post('simpanan/setoran', [SimpananController::class, 'setor'])->middleware('izin:simpanan.tambah');
         $jendela('simpanan/setoran/{setoran}/batal', SimpananController::class, 'batal', 'simpanan.batalkan');
         Route::post('simpanan/nominal/{jenis}/{anggota}', [SimpananController::class, 'simpanDefault'])->middleware('izin:simpanan.tambah|simpanan.ubah');
         Route::get('simpanan/pencairan', [SimpananController::class, 'pencairan'])->middleware('izin:simpanan.lihat');
@@ -88,20 +89,20 @@ Route::middleware('auth')->group(function () use ($jendela) {
         // Pinjaman, angsuran, top up
         Route::get('pinjaman/persetujuan', [PinjamanController::class, 'persetujuan'])->middleware('izin:pinjaman.lihat');
         $jendela('pinjaman/{pinjaman}/putuskan', PinjamanController::class, 'putuskan', 'pinjaman.setujui|pinjaman_pengajuan.setujui');
-        $jendela('pinjaman/{pinjaman}/cairkan', PinjamanController::class, 'cairkan', 'pinjaman.tambah|pinjaman.ubah|pinjaman.setujui', 'pratinjau');
+        $jendela('pinjaman/{pinjaman}/cairkan', PinjamanController::class, 'cairkan', 'pinjaman.tambah|pinjaman.ubah|pinjaman.setujui');
         $jendela('pinjaman/{pinjaman}/batal', PinjamanController::class, 'tarik', 'pinjaman.batalkan|pinjaman_pengajuan.batalkan');
         Route::get('pinjaman/angsuran', [PinjamanController::class, 'angsuran'])->middleware('izin:pinjaman.lihat');
-        Route::post('pinjaman/angsuran/massal', [PinjamanController::class, 'massal'])->middleware(['izin:pinjaman.tambah|pinjaman.ubah', 'pratinjau']);
-        $jendela('pinjaman/{pinjaman}/bayar', PinjamanController::class, 'bayar', 'pinjaman.tambah|pinjaman.ubah', 'pratinjau');
+        Route::post('pinjaman/angsuran/massal', [PinjamanController::class, 'massal'])->middleware('izin:pinjaman.tambah|pinjaman.ubah');
+        $jendela('pinjaman/{pinjaman}/bayar', PinjamanController::class, 'bayar', 'pinjaman.tambah|pinjaman.ubah');
         $jendela('pinjaman/angsuran/{bayar}/batal', PinjamanController::class, 'batalBayar', 'pinjaman.batalkan');
-        Route::post('pinjaman/pelunasan', [PinjamanController::class, 'lunasi'])->middleware(['izin:pinjaman.tambah|pinjaman.ubah', 'pratinjau']);
+        Route::post('pinjaman/pelunasan', [PinjamanController::class, 'lunasi'])->middleware('izin:pinjaman.tambah|pinjaman.ubah');
         Route::get('hitung/pelunasan', [PinjamanController::class, 'hitungPelunasan'])->middleware('izin:pinjaman.lihat');
         Route::get('pinjaman/topup', [PinjamanController::class, 'topup'])->middleware('izin:pinjaman.lihat');
         Route::post('pinjaman/topup/ajukan/{topup?}', [PinjamanController::class, 'ajukanTopup'])->middleware('izin:pinjaman.tambah|pinjaman_pengajuan.tambah');
         Route::get('hitung/topup', [PinjamanController::class, 'hitungTopup'])->middleware('izin:pinjaman.lihat');
         $jendela('pinjaman/topup/{topup}/kirim', PinjamanController::class, 'kirimTopup', 'pinjaman.tambah|pinjaman_pengajuan.tambah');
         $jendela('pinjaman/topup/{topup}/periksa', PinjamanController::class, 'periksaTopup', 'pinjaman.setujui|pinjaman_pengajuan.setujui');
-        $jendela('pinjaman/topup/{topup}/putuskan', PinjamanController::class, 'putuskanTopup', 'pinjaman.setujui|pinjaman_pengajuan.setujui', 'pratinjau');
+        $jendela('pinjaman/topup/{topup}/putuskan', PinjamanController::class, 'putuskanTopup', 'pinjaman.setujui|pinjaman_pengajuan.setujui');
         $jendela('pinjaman/topup/{topup}/batal', PinjamanController::class, 'tarikTopup', 'pinjaman.batalkan|pinjaman_pengajuan.batalkan|pinjaman.tambah');
 
         // Talangan
@@ -109,8 +110,8 @@ Route::middleware('auth')->group(function () use ($jendela) {
         Route::post('pinjaman/talangan', [TalanganController::class, 'ajukan'])->middleware('izin:pinjaman.tambah|pinjaman_pengajuan.tambah');
         $jendela('pinjaman/talangan/{talangan}/verifikasi', TalanganController::class, 'verifikasi', 'pinjaman.setujui|pinjaman_pengajuan.setujui');
         $jendela('pinjaman/talangan/{talangan}/putuskan', TalanganController::class, 'putuskan', 'pinjaman.setujui|pinjaman_pengajuan.setujui');
-        $jendela('pinjaman/talangan/{talangan}/cairkan', TalanganController::class, 'cairkan', 'pinjaman.tambah|pinjaman.ubah|pinjaman.setujui', 'pratinjau');
-        $jendela('pinjaman/talangan/{talangan}/bayar', TalanganController::class, 'bayar', 'pinjaman.tambah|pinjaman.ubah', 'pratinjau');
+        $jendela('pinjaman/talangan/{talangan}/cairkan', TalanganController::class, 'cairkan', 'pinjaman.tambah|pinjaman.ubah|pinjaman.setujui');
+        $jendela('pinjaman/talangan/{talangan}/bayar', TalanganController::class, 'bayar', 'pinjaman.tambah|pinjaman.ubah');
         $jendela('pinjaman/talangan/{talangan}/batal', TalanganController::class, 'tarik', 'pinjaman.batalkan|pinjaman_pengajuan.batalkan');
         $jendela('pinjaman/talangan/bayar/{bayar}/batal', TalanganController::class, 'batalBayar', 'pinjaman.batalkan');
         Route::get('hitung/talangan/{talangan}', [TalanganController::class, 'hitung'])->middleware('izin:pinjaman.lihat');
@@ -125,10 +126,10 @@ Route::middleware('auth')->group(function () use ($jendela) {
         $jendela('kas/jurnal-umum/{jurnal}/balik', JurnalController::class, 'balik', 'kas_bank.batalkan');
         Route::get('jurnal/{jurnal}', [JurnalController::class, 'lihat'])->middleware('izin:kas_bank.lihat|laporan.lihat|simpanan.lihat|pinjaman.lihat');
         Route::get('kas/{kas}/bukti', [KasController::class, 'bukti'])->whereNumber('kas')->middleware('izin:kas_bank.lihat');
-        $jendela('kas/{kas}/putuskan', KasController::class, 'putuskan', 'kas_bank.setujui', 'pratinjau');
+        $jendela('kas/{kas}/putuskan', KasController::class, 'putuskan', 'kas_bank.setujui');
         $jendela('kas/{kas}/batal', KasController::class, 'batal', 'kas_bank.batalkan');
         Route::get('kas/{halaman}', [KasController::class, 'index'])->middleware('izin:kas_bank.lihat');
-        Route::post('kas/{halaman}', [KasController::class, 'catat'])->middleware(['izin:kas_bank.tambah', 'pratinjau']);
+        Route::post('kas/{halaman}', [KasController::class, 'catat'])->middleware('izin:kas_bank.tambah');
 
         // SHU
         Route::get('shu/pengaturan', [ShuController::class, 'pengaturan'])->middleware('izin:shu.lihat');
@@ -137,9 +138,9 @@ Route::middleware('auth')->group(function () use ($jendela) {
         Route::post('shu/perhitungan', [ShuController::class, 'simpanDraf'])->middleware('izin:shu.tambah|shu.ubah');
         Route::get('shu/pengesahan', [ShuController::class, 'pengesahan'])->middleware('izin:shu.lihat');
         Route::post('shu/pengesahan/{tahun}/periksa', [ShuController::class, 'periksa'])->middleware('izin:shu.lihat');
-        Route::post('shu/pengesahan/{tahun}/sahkan', [ShuController::class, 'sahkan'])->middleware(['izin:shu.setujui', 'pratinjau']);
+        Route::post('shu/pengesahan/{tahun}/sahkan', [ShuController::class, 'sahkan'])->middleware('izin:shu.setujui');
         Route::get('shu/pembayaran', [ShuController::class, 'pembayaran'])->middleware('izin:shu.lihat');
-        Route::post('shu/pembayaran/{tahun}', [ShuController::class, 'bayar'])->middleware(['izin:shu.tambah|shu.ubah|shu.setujui', 'pratinjau']);
+        Route::post('shu/pembayaran/{tahun}', [ShuController::class, 'bayar'])->middleware('izin:shu.tambah|shu.ubah|shu.setujui');
 
         // Laporan
         Route::middleware('izin:laporan.lihat')->group(function () {

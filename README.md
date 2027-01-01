@@ -47,6 +47,7 @@ Pos laporan mengikuti [Peraturan Menteri Koperasi dan UKM Nomor 2 Tahun 2024](ht
 - Angka uang selalu dihitung ulang di server dari database. Nilai dari browser tidak dipercaya.
 - Satu tindakan adalah satu transaksi database. Bila gagal di tengah, tidak ada data yang berubah.
 - Setiap transaksi keuangan membuat jurnal seimbang. Tanggal pada bulan yang sudah tutup buku ditolak.
+- Anggota yang keluar menerima simpanannya dikurangi sisa pinjaman dan talangan. SHU tahun itu dihitung bersama anggota lain, lalu ditransfer setelah RAT lewat SHU > Pembayaran.
 - Pembuat pengajuan tidak bisa menyetujui pengajuannya sendiri, kecuali Super Admin.
 - Setiap hari pukul 05.00 penjadwal mencocokkan buku besar dengan kartu anggota. Jalankan sendiri dengan `php artisan koperasi:periksa`.
 

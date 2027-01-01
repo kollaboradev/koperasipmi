@@ -33,6 +33,7 @@ class KeluarController extends Controller
             'siap' => $q->where('status', 'Disetujui')->where('bersih', '>=', 0),
             'kurang' => $q->where('status', 'Disetujui')->where('bersih', '<', 0),
             'selesai' => $q->where('status', 'Selesai'),
+            'shu' => $q->shuBelumDibayar(),
             'ditolak' => $q->whereIn('status', ['Ditolak', 'Dibatalkan']),
             default => $tab === 'arsip' ? $q->whereNotIn('status', AnggotaKeluar::TERBUKA) : null,
         };
@@ -48,11 +49,23 @@ class KeluarController extends Controller
     public static function ringkas(array $h): array
     {
         return [
-            ...array_map(fn ($s) => ["{$s['nama']} (".($s['akun'] ?? '').')', rp($s['nominal'])], $h['simpanan']), ['SHU berjalan (3301)', rp($h['shu'])], ['Total hak anggota', rp($h['hak'])],
+            ...array_map(fn ($s) => ["{$s['nama']} (".($s['akun'] ?? '').')', rp($s['nominal'])], $h['simpanan']), ...($h['shu'] ? [['SHU berjalan (3301)', rp($h['shu'])]] : []), ['Total hak anggota', rp($h['hak'])],
             ...collect([...$h['pinjaman'], ...$h['talangan']])->flatMap(fn ($p) => [["{$p['nomor']} (sisa pokok)", rp(-$p['pokok'])], ["{$p['nomor']} (jasa)", rp(-$p['jasa'])]])->all(),
             ...($h['lain'] ? [[$h['lain_ket'] ?: 'Kewajiban lain', rp(-$h['lain'])]] : []), ['Total kewajiban', rp(-$h['kewajiban'])],
             [$h['bersih'] < 0 ? 'Kekurangan dibayar anggota' : 'Hak bersih dibayar ke anggota', rp(abs($h['bersih'])), 1],
+            ...(($h['shu_tahun'] ?? null) ? [["SHU tahun {$h['shu_tahun']}", 'Dibayar setelah RAT']] : []),
         ];
+    }
+
+    private static function isianRekening(?AnggotaKeluar $k = null): array
+    {
+        return [Isian::teks('rek_bank', 'Bank untuk transfer SHU', $k?->rek_bank, wajib: false, contoh: 'Contoh: BRI'), Isian::teks('rek_nomor', 'Nomor rekening', $k?->rek_nomor, 'Hanya Penabung yang boleh mengosongkan. SHU ditransfer ke sini setelah RAT.', false),
+            Isian::teks('rek_nama', 'Nama pemilik rekening', $k?->rek_nama, 'Kosongkan bila sama dengan nama anggota.', false)];
+    }
+
+    private static function rekening(Request $r): array
+    {
+        return ['bank' => $r->input('rek_bank'), 'nomor' => $r->input('rek_nomor'), 'nama' => $r->input('rek_nama')];
     }
 
     private function isianAjukan(Request $r): array
@@ -61,6 +74,7 @@ class KeluarController extends Controller
 
         return ['aksi' => url('keanggotaan/keluar/ajukan'), 'judul' => 'Tahap 1. Pengajuan anggota keluar', 'teks' => 'Saldo dan status anggota tidak berubah saat pengajuan.', 'tombol' => 'Simpan pengajuan', 'hitung' => url('hitung/keluar'), 'kolom' => 'dua', 'isian' => [
             Isian::anggota(terpilih: $r->integer('anggota') ?: null), Isian::tanggal('tanggal', 'Tanggal keluar'), Isian::kas('Rencana akun kas atau bank'), Isian::alasan('Alasan keluar', 'Contoh: pensiun, pindah tugas, atau mengundurkan diri'),
+            ...self::isianRekening(),
             Isian::uang('lain', 'Kewajiban lain', null, null, false), Isian::teks('lain_ket', 'Keterangan kewajiban lain', wajib: false, contoh: 'Contoh: potongan administrasi'),
             Isian::pilih('lain_akun', 'Akun kredit kewajiban lain', $pendapatan, '4109', wajib: false),
         ]];
@@ -81,7 +95,7 @@ class KeluarController extends Controller
     public function ajukan(Request $r)
     {
         Ditolak::bila(! $r->integer('anggota_id'), 'Pilih anggota aktif lebih dulu.');
-        $k = $this->s->ajukan($r->integer('anggota_id'), $r->input('tanggal'), $r->input('alasan'), angka($r->input('lain')), $r->input('lain_ket'), $r->input('akun'), $r->input('lain_akun'));
+        $k = $this->s->ajukan($r->integer('anggota_id'), $r->input('tanggal'), $r->input('alasan'), angka($r->input('lain')), $r->input('lain_ket'), $r->input('akun'), $r->input('lain_akun'), self::rekening($r));
 
         return $this->selesai("Pengajuan {$k->nomor} tersimpan dan menunggu Ketua. Saldo dan status anggota belum berubah.", url('keanggotaan/keluar'));
     }
@@ -91,7 +105,6 @@ class KeluarController extends Controller
         $h = $this->s->hitung($keluar->anggota, $keluar->tanggal_keluar, $keluar->rincian['lain'], $keluar->rincian['lain_ket']);
 
         return $this->jendela(['judul' => 'Tahap 2. Pemeriksaan Ketua', 'teks' => "{$keluar->nomor}, {$keluar->anggota->nama}. Alasan: {$keluar->alasan}. ".($keluar->catatan ?? ''), 'tombol' => 'Setujui, lanjut pembayaran', 'tolak' => 'Tolak pengajuan', 'ringkas' => self::ringkas($h), 'isian' => [
-            Isian::uang('shu', 'SHU berjalan final', $h['shu'], 'Boleh dikoreksi bila ada dasarnya.', false), Isian::teks('alasan_shu', 'Alasan koreksi SHU', wajib: false, ket: 'Wajib diisi bila nominal SHU diubah.'),
             Isian::teks('catatan', 'Catatan persetujuan', wajib: false, contoh: 'Contoh: disetujui, bayar lewat bank'),
         ]]);
     }
@@ -99,7 +112,7 @@ class KeluarController extends Controller
     public function putuskan(Request $r, AnggotaKeluar $keluar)
     {
         $ya = $this->setuju($r);
-        $this->s->putuskan($keluar->id, $ya, $r->input('alasan_tolak'), $r->filled('shu') ? angka($r->input('shu')) : null, $r->input('alasan_shu'), $r->input('catatan'));
+        $this->s->putuskan($keluar->id, $ya, $r->input('alasan_tolak'), $r->input('catatan'));
 
         return $this->selesai($ya ? "{$keluar->nomor} disetujui. Bendahara bisa menyelesaikan pembayarannya." : "{$keluar->nomor} ditolak.");
     }
@@ -119,6 +132,18 @@ class KeluarController extends Controller
         $ok = $this->s->selesaikan($keluar->id, $r->input('tanggal'), $r->input('akun'), $r->boolean('diterima'), $r->input('referensi'), $r->input('catatan'));
 
         return $this->selesai($ok ? "{$keluar->nomor} selesai. {$keluar->anggota->nama} sudah keluar dan jurnalnya dibukukan." : 'Saldo berubah sejak disetujui, jadi pengajuan dikirim lagi ke Ketua dengan angka terbaru.');
+    }
+
+    public function formRekening(AnggotaKeluar $keluar)
+    {
+        return $this->jendela(['judul' => 'Rekening untuk transfer SHU', 'teks' => "{$keluar->nomor}, {$keluar->anggota->nama}.", 'tombol' => 'Simpan rekening', 'isian' => self::isianRekening($keluar)]);
+    }
+
+    public function rekeningSimpan(Request $r, AnggotaKeluar $keluar)
+    {
+        $this->s->ubahRekening($keluar->id, self::rekening($r));
+
+        return $this->selesai("Rekening {$keluar->anggota->nama} tersimpan.");
     }
 
     private function pastikanBolehBatal(): void
@@ -145,7 +170,7 @@ class KeluarController extends Controller
     public function rincian(AnggotaKeluar $keluar)
     {
         return $this->jendela(['baca' => true, 'judul' => "{$keluar->nomor}, {$keluar->anggota->nama}", 'ringkas' => [
-            ['Status', self::status($keluar)], ...self::ringkas($keluar->rincian), ...($keluar->alasan_shu ? [['Alasan koreksi SHU', $keluar->alasan_shu]] : []), ['Jurnal', $keluar->jurnal?->nomor ?? 'Belum dibukukan'],
+            ['Status', self::status($keluar)], ...self::ringkas($keluar->rincian), ...($keluar->alasan_shu ? [['Alasan koreksi SHU', $keluar->alasan_shu]] : []), ...($keluar->statusShu() ? [['Status SHU', $keluar->statusShu()]] : []), ['Rekening SHU', $keluar->rekening() ?? '-'], ['Jurnal', $keluar->jurnal?->nomor ?? 'Belum dibukukan'],
             ['Diajukan oleh', $keluar->pembuat->name], ['Disetujui oleh', $keluar->pemutus?->name ?? '-'], ['Diselesaikan oleh', $keluar->pembayar?->name ?? '-'], ['Referensi pembayaran', $keluar->referensi ?? '-'],
         ], 'sisip' => ['keanggotaan.riwayat', ['riwayat' => $keluar->riwayat ?? []]]]);
     }
@@ -181,6 +206,7 @@ class KeluarController extends Controller
 
     public function penabung(Request $r, SimpananService $s)
     {
+        Ditolak::bila(! $r->integer('anggota_id'), 'Pilih anggota aktif lebih dulu.');
         $a = Anggota::findOrFail($r->integer('anggota_id'));
         $s->jadiPenabung($a->id, $r->input('tanggal'), $r->input('alasan'), (string) $r->input('metode'), $r->input('akun'), (int) $r->input('tabungan'));
 

@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Anggota;
 use App\Models\AnggotaKeluar;
+use App\Models\Jurnal;
+use App\Models\Pencairan;
 use App\Models\Pinjaman;
 use App\Models\Talangan;
 use App\Models\Topup;
 use App\Models\TransaksiKas;
+use App\Models\TransaksiSimpanan;
 use App\Models\User;
 use App\Services\LaporanService;
 use App\Services\ShuService;
@@ -151,6 +154,25 @@ class HalamanTest extends TestCase
         $this->assertSame(8_000_000, $b[1]);
     }
 
+    /** Membuka jendela yang memuat pratinjau jurnal tidak boleh membukukan apa pun. */
+    public function test_pratinjau_tidak_pernah_menyimpan(): void
+    {
+        $uji = ['X-Pratinjau' => '1'];
+        $c = Pencairan::where('status', 'Diajukan')->firstOrFail();
+        $s = TransaksiSimpanan::where(['sumber' => 'setoran', 'arah' => 'masuk'])->latest('id')->firstOrFail();
+        $keadaan = fn () => [Jurnal::count(), TransaksiSimpanan::count(), $c->fresh()->status];
+        $awal = $keadaan();
+        $this->actingAs($this->orang('ketua'))->postJson("/simpanan/pencairan/{$c->id}/putuskan", ['putusan' => 'setuju'], $uji)->assertOk()->assertJsonStructure(['jurnal' => [[0, 1, 2, 3]], 'saldo']);
+        $this->actingAs($this->orang('super_admin'))->postJson("/simpanan/setoran/{$s->id}/batal", ['alasan' => 'Salah ketik'], $uji)->assertOk()->assertJsonStructure(['jurnal' => [[0, 1, 2, 3]]]);
+        $this->assertSame($awal, $keadaan());
+    }
+
+    public function test_catatan_laporan_bisa_dibuka_lagi_setelah_disimpan(): void
+    {
+        $this->actingAs($this->orang('bendahara'))->postJson('/laporan/catatan?mode=tahun&tahun=2026', ['judul_catatan' => 'Catatan 2026', 'isi' => 'Isi contoh'])->assertOk();
+        $this->get('/laporan/catatan?mode=tahun&tahun=2026')->assertOk()->assertSee('Isi contoh')->assertSee('Terakhir diperbarui oleh');
+    }
+
     public function test_keputusan_lewat_halaman(): void
     {
         $p = Pinjaman::where('status', 'Diajukan')->sole();
@@ -160,10 +182,10 @@ class HalamanTest extends TestCase
         $this->postJson("/pinjaman/{$p->id}/putuskan", ['putusan' => 'setuju'])->assertStatus(422);
         // Pratinjau memperlihatkan jurnal tanpa membukukannya.
         $t = Topup::where('status', 'Diajukan')->sole();
-        $n = \App\Models\Jurnal::count();
+        $n = Jurnal::count();
         $j = $this->postJson("/pinjaman/topup/{$t->id}/putuskan", ['putusan' => 'setuju', 'tanggal' => '2026-12-31', 'tanggal_cair' => '2026-12-31', 'akun' => '1102'], ['X-Pratinjau' => '1'])->assertOk()->json('jurnal');
         $this->assertSame(array_sum(array_column($j, 2)), array_sum(array_column($j, 3)));
-        $this->assertSame([$n, 'Diajukan'], [\App\Models\Jurnal::count(), $t->fresh()->status]);
+        $this->assertSame([$n, 'Diajukan'], [Jurnal::count(), $t->fresh()->status]);
         $this->postJson("/pinjaman/topup/{$t->id}/putuskan", ['putusan' => 'setuju', 'tanggal' => '2026-12-31', 'tanggal_cair' => '2026-12-31', 'akun' => '1102'])->assertOk();
         $this->assertSame('Selesai', $t->fresh()->status);
         $this->postJson('/kas/'.TransaksiKas::where('status', 'Diajukan')->value('id').'/putuskan', ['putusan' => 'tolak', 'alasan_tolak' => 'Belum perlu'])->assertOk();
@@ -171,6 +193,14 @@ class HalamanTest extends TestCase
         $this->postJson("/keanggotaan/keluar/{$k->id}/putuskan", ['putusan' => 'setuju'])->assertOk();
         $this->actingAs($this->orang('pengawas'))->postJson("/keanggotaan/keluar/{$k->id}/batal", ['alasan' => 'Coba-coba'])->assertForbidden();
         $this->actingAs($this->orang('bendahara'))->postJson("/keanggotaan/keluar/{$k->id}/selesaikan", ['tanggal' => '2026-12-31', 'akun' => '1102'])->assertOk();
+        // Penabung tidak mendapat SHU, jadi tidak punya rekening yang perlu dicatat.
+        $this->postJson("/keanggotaan/keluar/{$k->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => '555666777'])->assertStatus(422);
+        $w = AnggotaKeluar::shuBelumDibayar()->sole();
+        $this->get("/keanggotaan/keluar/{$w->id}/rekening")->assertOk()->assertSee('0000111122223333');
+        $this->postJson("/keanggotaan/keluar/{$w->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => 'abc'])->assertStatus(422);
+        $this->postJson("/keanggotaan/keluar/{$w->id}/rekening", ['rek_bank' => 'BRI', 'rek_nomor' => '555-666-777'])->assertOk();
+        $this->get('/keanggotaan/keluar?status=shu')->assertOk()->assertSee($w->nomor)->assertSee('SHU 2026 menunggu RAT');
+        $this->get("/keanggotaan/keluar/{$w->id}/rincian")->assertOk()->assertSee('555666777')->assertSee('Dibayar setelah RAT');
         $this->postJson("/pinjaman/{$p->id}/cairkan", ['tanggal' => '2026-12-31', 'akun' => '1102'])->assertOk();
         $this->assertSame(['Keluar', 'Berjalan'], [$k->anggota->fresh()->status, $p->fresh()->status]);
         $this->bukuCocok();
@@ -192,7 +222,7 @@ class HalamanTest extends TestCase
         $this->actingAs($this->orang('ketua'))->postJson('/shu/pengesahan/2026/sahkan', ['tanggal' => '2026-12-31', 'catatan' => 'RAT'])->assertJsonPath('message', null)->assertOk();
         $id = \App\Models\ShuRincian::where('tahun', 2026)->where('nominal', '>', 0)->pluck('id')->all();
         $this->actingAs($this->orang('bendahara'))->postJson('/shu/pembayaran/2026', ['pilih' => $id, 'metode' => 'transfer', 'tanggal' => '2026-12-31'])->assertJsonPath('message', null)->assertOk();
-        $this->get('/shu/pembayaran?tahun=2026')->assertOk();
+        $this->get('/shu/pembayaran?tahun=2026')->assertOk()->assertSee('0000111122223333');
         $this->assertSame('Dibayar', \App\Models\ShuTahunan::find(2026)->status);
         $this->bukuCocok();
     }
@@ -308,13 +338,13 @@ class HalamanTest extends TestCase
         $this->actingAs($this->orang('super_admin'));
         $this->postJson('/data/reset', ['ketik' => 'reset'])->assertStatus(422);
         $this->postJson('/data/contoh/hapus')->assertJsonPath('message', null)->assertOk();
-        $this->assertSame([0, 0, 0], [Anggota::count(), \App\Models\Jurnal::count(), Talangan::count()]);
+        $this->assertSame([0, 0, 0], [Anggota::count(), Jurnal::count(), Talangan::count()]);
         $this->assertGreaterThan(0, User::count());
         $this->postJson('/data/contoh')->assertJsonPath('message', null)->assertOk();
         $this->assertSame(22, Anggota::count());
         $this->bukuCocok();
         $this->postJson('/data/reset', ['ketik' => 'RESET'])->assertOk();
-        $this->assertSame([22, 0], [Anggota::count(), \App\Models\Jurnal::count()]);
+        $this->assertSame([22, 0], [Anggota::count(), Jurnal::count()]);
         $this->bukuCocok();
     }
 }

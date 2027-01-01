@@ -19,8 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [AkunAktif::class, HeaderAman::class]);
-        $middleware->alias(['pengelola' => BukanSendiri::class, 'pratinjau' => Pratinjau::class, 'izin' => Izin::class]);
+        $middleware->web(append: [AkunAktif::class, HeaderAman::class, Pratinjau::class]);
+        $middleware->alias(['pengelola' => BukanSendiri::class, 'izin' => Izin::class]);
         $middleware->redirectGuestsTo('/masuk');
         $middleware->redirectUsersTo('/');
         // Diisi alamat reverse proxy (misalnya Nginx atau Caddy) agar HTTPS dan IP pengunjung terbaca benar.
