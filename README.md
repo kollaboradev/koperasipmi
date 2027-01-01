@@ -13,7 +13,7 @@ Aplikasi simpan pinjam dan pembukuan koperasi: keanggotaan, simpanan, pinjaman, 
 ## Menjalankan di server
 
 ```bash
-git clone https://github.com/herisetiawan2527-bit/koperasipmi.git
+git clone https://github.com/kollaboradev/koperasipmi.git
 cd koperasipmi
 cp .env.example .env
 echo "base64:$(openssl rand -base64 32)"   # salin hasilnya ke APP_KEY
