@@ -415,6 +415,9 @@ textarea.catatan{width:100%;min-height:520px;padding:16px;border:1.5px solid #dc
 .daftar-laporan a{display:flex;align-items:center;gap:16px;padding:18px 22px;background:#fff;color:var(--tinta);text-decoration:none;transition:background .15s}
 .daftar-laporan a:hover{background:var(--m)}
 .daftar-laporan a:focus-visible{outline-offset:-3px}
+.daftar-laporan a[aria-current]{background:var(--m)}
+.daftar-laporan a[aria-current] :is(b,.panah){color:var(--w)}
+.daftar-laporan a[aria-current] i{background:var(--w);color:#fff}
 .daftar-laporan a:last-child:nth-child(odd){grid-column:1/-1}
 .daftar-laporan i{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:15px;background:var(--m);color:var(--w)}
 .daftar-laporan span{flex:1;min-width:0}

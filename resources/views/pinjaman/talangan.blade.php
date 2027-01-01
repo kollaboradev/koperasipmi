@@ -2,7 +2,11 @@
 @section('isi')
 @php($u = auth()->user())
 <x-judul h="Talangan anggota"/>
-<x-tab :kini="$tab" :isi="['baru' => 'Pengajuan baru', 'daftar' => 'Daftar dan tindakan'.($terbuka ? ' ('.$terbuka.')' : ''), 'pembayaran' => 'Riwayat pembayaran ('.$banyak.')']"/>
+<x-tab :kini="$tab" :isi="[
+    'baru' => ['Pengajuan baru', 'Isi formulir talangan untuk anggota', 'tambah'],
+    'daftar' => ['Daftar dan tindakan'.($terbuka ? ' ('.$terbuka.')' : ''), 'Persetujuan, pencairan, dan pelunasan talangan', 'cek'],
+    'pembayaran' => ['Riwayat pembayaran ('.$banyak.')', 'Pembayaran talangan yang sudah dicatat', 'jam'],
+]"/>
 @if ($tab === 'baru')
 <div class="kisi k2">
     @if ($formulir)<x-borang :isi="$formulir"/>@else<p class="kabar">Peran akun Anda tidak punya izin mengajukan talangan.</p>@endif

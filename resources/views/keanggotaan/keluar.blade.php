@@ -2,7 +2,11 @@
 @section('isi')
 @php($u = auth()->user())
 <x-judul h="Anggota keluar"/>
-<x-tab :kini="$tab" :isi="['antrean' => 'Pengajuan dan antrean', 'penabung' => 'Aktif ke Penabung', 'arsip' => 'Arsip']"/>
+<x-tab :kini="$tab" :isi="[
+    'antrean' => ['Pengajuan dan antrean', 'Ajukan dan selesaikan anggota keluar', 'keluar'],
+    'penabung' => ['Aktif ke Penabung', 'Ubah jenis anggota tanpa keluar dari koperasi', 'tukar'],
+    'arsip' => ['Arsip', 'Pengajuan yang selesai, ditolak, atau dibatalkan', 'buku'],
+]"/>
 @if ($tab === 'penabung')
     @if ($penabung)<x-borang :isi="$penabung"/>@else<p class="kabar">Peran {{ $u->peran->nama }} tidak punya izin mengubah jenis anggota.</p>@endif
 @else

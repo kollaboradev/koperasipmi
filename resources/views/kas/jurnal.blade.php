@@ -5,7 +5,10 @@
     @if ($tab === 'jurnal')@can('laporan.cetak')<a class="btn garis" href="/cetak/daftar-jurnal?{{ $bulan ? "mode=bulan&bulan=$bulan" : 'mode=tahun&tahun='.date('Y') }}&sumber={{ request('sumber') }}"><x-ikon n="cetak"/>Cetak / PDF</a>@endcan @endif
     @can('kas_bank.tambah')<button type="button" class="btn" data-jendela="/kas/jurnal-umum/tambah"><x-ikon n="tambah"/>Tambah jurnal umum</button>@endcan
 </x-judul>
-<x-tab :kini="$tab" :isi="['jurnal' => 'Jurnal umum dan daftar jurnal ('.$banyakJurnal.')', 'lacak' => 'Lacak semua transaksi']"/>
+<x-tab :kini="$tab" :isi="[
+    'jurnal' => ['Jurnal umum dan daftar jurnal ('.$banyakJurnal.')', 'Semua ayat jurnal menurut periode dan sumber', 'buku'],
+    'lacak' => ['Lacak semua transaksi', 'Cari transaksi anggota dari semua modul', 'mata'],
+]"/>
 @if ($tab === 'jurnal')
 <x-kpi :isi="$kpi"/>
 <div class="kotak jarak">

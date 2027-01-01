@@ -2,7 +2,10 @@
 @section('isi')
 @php($u = auth()->user())
 <x-judul h="Pencairan tabungan" p="Hanya untuk tabungan. Simpanan pokok dan wajib dikembalikan saat anggota keluar."/>
-<x-tab :kini="$tab" :isi="[...($u->boleh('simpanan.tambah') ? ['ajukan' => 'Ajukan pencairan'] : []), 'daftar' => 'Daftar pengajuan ('.($menunggu ? $menunggu.' menunggu' : $banyak).')']"/>
+<x-tab :kini="$tab" :isi="[
+    ...($u->boleh('simpanan.tambah') ? ['ajukan' => ['Ajukan pencairan', 'Pilih anggota dan nominal tabungan yang dicairkan', 'tambah']] : []),
+    'daftar' => ['Daftar pengajuan ('.($menunggu ? $menunggu.' menunggu' : $banyak).')', 'Status dan persetujuan pencairan tabungan', 'cek'],
+]"/>
 @if ($tab === 'ajukan')
 <div class="kotak">
     <form class="saring" method="get"><label>Jenis tabungan<select name="jenis" data-kirim>@foreach ($jenis as $x)<option value="{{ $x->id }}" @selected($x->id === $j->id)>{{ $x->nama }}</option>@endforeach</select></label></form>

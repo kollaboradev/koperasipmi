@@ -6,7 +6,10 @@
     @can('pengaturan_akun.tambah')<button type="button" class="btn" data-jendela="/pengaturan/akun/tambah"><x-ikon n="tambah"/>Tambah akun</button>@endcan
 </x-judul>
 <x-kpi :isi="[['Total debit', rp($debit)], ['Total kredit', rp($kredit)], ['Status jurnal', $debit === $kredit ? 'Seimbang' : 'Tidak seimbang', $debit === $kredit ? 'Debit sama dengan kredit' : 'Selisih '.rp(abs($debit - $kredit)), $debit !== $kredit]]"/>
-<x-tab :kini="$tab" :isi="['akun' => 'Daftar akun ('.$banyak[0].')', 'jurnal' => 'Riwayat jurnal ('.$banyak[1].')']"/>
+<x-tab :kini="$tab" :isi="[
+    'akun' => ['Daftar akun ('.$banyak[0].')', 'Kode, kelompok, dan saldo setiap akun', 'label'],
+    'jurnal' => ['Riwayat jurnal ('.$banyak[1].')', 'Jurnal yang tercatat beserta rincian akunnya', 'buku'],
+]"/>
 <div class="kotak">
 @if ($tab === 'akun')
     <form class="saring" method="get"><label class="lebar">Cari di daftar ini<input type="search" data-saring="#daftar-akun" placeholder="Kode atau nama akun"></label><label>Kelompok<select name="kelompok" data-kirim><option value="">Semua kelompok</option>@foreach (App\Http\Controllers\AkunController::KELOMPOK as $k => $l)<option value="{{ $k }}" @selected($kelompok === $k)>{{ $l }}</option>@endforeach</select></label></form>
