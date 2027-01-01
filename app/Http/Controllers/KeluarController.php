@@ -206,6 +206,7 @@ class KeluarController extends Controller
 
     public function penabung(Request $r, SimpananService $s)
     {
+        Ditolak::bila(! $r->integer('anggota_id'), 'Pilih anggota aktif lebih dulu.');
         $a = Anggota::findOrFail($r->integer('anggota_id'));
         $s->jadiPenabung($a->id, $r->input('tanggal'), $r->input('alasan'), (string) $r->input('metode'), $r->input('akun'), (int) $r->input('tabungan'));
 

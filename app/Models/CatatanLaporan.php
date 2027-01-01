@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class CatatanLaporan extends Model
 {
@@ -11,4 +12,6 @@ class CatatanLaporan extends Model
     protected $primaryKey = 'periode';
     public $incrementing = false;
     protected $keyType = 'string';
+
+    public function user(): BelongsTo { return $this->belongsTo(User::class); }
 }

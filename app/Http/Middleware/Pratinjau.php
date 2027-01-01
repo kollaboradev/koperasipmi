@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Pratinjau jurnal: permintaan yang sama persis dijalankan di dalam transaksi database,
  * jurnal yang terbentuk dibaca, lalu semuanya dibatalkan. Angka di layar karena itu selalu
- * sama dengan yang akan dibukukan.
+ * sama dengan yang akan dibukukan. Dipasang untuk semua alamat, supaya pratinjau tidak pernah
+ * tersimpan hanya karena satu rute lupa didaftarkan.
  */
 class Pratinjau
 {
@@ -23,7 +24,7 @@ class Pratinjau
         try {
             $res = $next($r);
             $baris = $res->isSuccessful() ? DB::table('jurnal_baris as b')->join('jurnal as j', 'j.id', '=', 'b.jurnal_id')->join('akun as a', 'a.kode', '=', 'b.akun_kode')
-                ->where('j.id', '>', $akhir)->where('j.user_id', $r->user()->id)->groupBy('a.kode', 'a.nama', 'a.pos')->groupByRaw('b.debit > 0')->orderByRaw('b.debit > 0 DESC, a.kode')
+                ->where('j.id', '>', $akhir)->where('j.user_id', $r->user()?->id)->groupBy('a.kode', 'a.nama', 'a.pos')->groupByRaw('b.debit > 0')->orderByRaw('b.debit > 0 DESC, a.kode')
                 ->selectRaw('a.kode, a.nama, a.pos, SUM(b.debit) as debit, SUM(b.kredit) as kredit')->get() : collect();
         } finally {
             DB::rollBack();

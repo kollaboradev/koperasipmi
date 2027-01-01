@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Anggota;
 use App\Models\AnggotaKeluar;
+use App\Models\Jurnal;
+use App\Models\Pencairan;
 use App\Models\Pinjaman;
 use App\Models\Talangan;
 use App\Models\Topup;
 use App\Models\TransaksiKas;
+use App\Models\TransaksiSimpanan;
 use App\Models\User;
 use App\Services\LaporanService;
 use App\Services\ShuService;
@@ -151,6 +154,25 @@ class HalamanTest extends TestCase
         $this->assertSame(8_000_000, $b[1]);
     }
 
+    /** Membuka jendela yang memuat pratinjau jurnal tidak boleh membukukan apa pun. */
+    public function test_pratinjau_tidak_pernah_menyimpan(): void
+    {
+        $uji = ['X-Pratinjau' => '1'];
+        $c = Pencairan::where('status', 'Diajukan')->firstOrFail();
+        $s = TransaksiSimpanan::where(['sumber' => 'setoran', 'arah' => 'masuk'])->latest('id')->firstOrFail();
+        $keadaan = fn () => [Jurnal::count(), TransaksiSimpanan::count(), $c->fresh()->status];
+        $awal = $keadaan();
+        $this->actingAs($this->orang('ketua'))->postJson("/simpanan/pencairan/{$c->id}/putuskan", ['putusan' => 'setuju'], $uji)->assertOk()->assertJsonStructure(['jurnal' => [[0, 1, 2, 3]], 'saldo']);
+        $this->actingAs($this->orang('super_admin'))->postJson("/simpanan/setoran/{$s->id}/batal", ['alasan' => 'Salah ketik'], $uji)->assertOk()->assertJsonStructure(['jurnal' => [[0, 1, 2, 3]]]);
+        $this->assertSame($awal, $keadaan());
+    }
+
+    public function test_catatan_laporan_bisa_dibuka_lagi_setelah_disimpan(): void
+    {
+        $this->actingAs($this->orang('bendahara'))->postJson('/laporan/catatan?mode=tahun&tahun=2026', ['judul_catatan' => 'Catatan 2026', 'isi' => 'Isi contoh'])->assertOk();
+        $this->get('/laporan/catatan?mode=tahun&tahun=2026')->assertOk()->assertSee('Isi contoh')->assertSee('Terakhir diperbarui oleh');
+    }
+
     public function test_keputusan_lewat_halaman(): void
     {
         $p = Pinjaman::where('status', 'Diajukan')->sole();
@@ -160,10 +182,10 @@ class HalamanTest extends TestCase
         $this->postJson("/pinjaman/{$p->id}/putuskan", ['putusan' => 'setuju'])->assertStatus(422);
         // Pratinjau memperlihatkan jurnal tanpa membukukannya.
         $t = Topup::where('status', 'Diajukan')->sole();
-        $n = \App\Models\Jurnal::count();
+        $n = Jurnal::count();
         $j = $this->postJson("/pinjaman/topup/{$t->id}/putuskan", ['putusan' => 'setuju', 'tanggal' => '2026-12-31', 'tanggal_cair' => '2026-12-31', 'akun' => '1102'], ['X-Pratinjau' => '1'])->assertOk()->json('jurnal');
         $this->assertSame(array_sum(array_column($j, 2)), array_sum(array_column($j, 3)));
-        $this->assertSame([$n, 'Diajukan'], [\App\Models\Jurnal::count(), $t->fresh()->status]);
+        $this->assertSame([$n, 'Diajukan'], [Jurnal::count(), $t->fresh()->status]);
         $this->postJson("/pinjaman/topup/{$t->id}/putuskan", ['putusan' => 'setuju', 'tanggal' => '2026-12-31', 'tanggal_cair' => '2026-12-31', 'akun' => '1102'])->assertOk();
         $this->assertSame('Selesai', $t->fresh()->status);
         $this->postJson('/kas/'.TransaksiKas::where('status', 'Diajukan')->value('id').'/putuskan', ['putusan' => 'tolak', 'alasan_tolak' => 'Belum perlu'])->assertOk();
@@ -316,13 +338,13 @@ class HalamanTest extends TestCase
         $this->actingAs($this->orang('super_admin'));
         $this->postJson('/data/reset', ['ketik' => 'reset'])->assertStatus(422);
         $this->postJson('/data/contoh/hapus')->assertJsonPath('message', null)->assertOk();
-        $this->assertSame([0, 0, 0], [Anggota::count(), \App\Models\Jurnal::count(), Talangan::count()]);
+        $this->assertSame([0, 0, 0], [Anggota::count(), Jurnal::count(), Talangan::count()]);
         $this->assertGreaterThan(0, User::count());
         $this->postJson('/data/contoh')->assertJsonPath('message', null)->assertOk();
         $this->assertSame(22, Anggota::count());
         $this->bukuCocok();
         $this->postJson('/data/reset', ['ketik' => 'RESET'])->assertOk();
-        $this->assertSame([22, 0], [Anggota::count(), \App\Models\Jurnal::count()]);
+        $this->assertSame([22, 0], [Anggota::count(), Jurnal::count()]);
         $this->bukuCocok();
     }
 }
